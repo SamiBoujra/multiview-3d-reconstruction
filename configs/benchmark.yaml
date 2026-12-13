@@ -1,0 +1,13 @@
+# Phase 0 benchmark: timing of the data-generation infrastructure itself.
+# These are infrastructure timings, not reconstruction results.
+_base_: synthetic.yaml
+
+benchmark:
+  warmup: 3
+  repeats: 20
+  output_dir: outputs/benchmarks/phase0
+  # Sizes for the scaling benchmark (num_cameras, num_points).
+  scaling:
+    - [8, 500]
+    - [16, 2000]
+    - [32, 10000]

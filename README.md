@@ -1,0 +1,121 @@
+# Robust and Computationally Efficient Multi-View 3D Reconstruction
+
+**Geometric and learning-based approaches.** This is an independent research project.
+
+The aim is a complete multi-view reconstruction pipeline: calibration, features and
+matching, structure from motion, bundle adjustment, and dense multi-view stereo. The
+project then studies four questions about that pipeline:
+
+* **geometric accuracy** against exact (synthetic) and measured (DTU, ETH3D) ground truth;
+* **robustness** to pixel noise, outlier correspondences and missing observations;
+* **computational efficiency**: runtime and memory on CPU, with optional GPU;
+* **adaptive camera-view selection**: how few views can reach a given accuracy.
+
+## Current status: Phase 0 complete (infrastructure only)
+
+| Component | Status |
+|---|---|
+| Repository layout, packaging, pinned environment, CI, CPU Dockerfile | done |
+| Config system (YAML inheritance + CLI overrides), seeded RNG streams | done |
+| Deterministic synthetic dataset generator + schema + I/O | done |
+| Visualisation (3D scene, trajectory, observations, histograms, HTML viewer) | done |
+| Timing / memory / system-info utilities, Phase 0 benchmark | done |
+| Camera models, geometry, SfM, BA, MVS, learning-based methods, view selection | **not started** (Phase 1+) |
+
+The empty subpackages are reserved on purpose. They hold no placeholder code. See
+`mv3d.ROADMAP` in [`src/mv3d/__init__.py`](src/mv3d/__init__.py).
+
+Phase 0 results: [`docs/phase0_report.md`](docs/phase0_report.md).
+Conventions: [`docs/coordinate_conventions.md`](docs/coordinate_conventions.md).
+Datasets: [`docs/datasets.md`](docs/datasets.md).
+
+## Repository structure
+
+```
+configs/            base.yaml, synthetic.yaml, benchmark.yaml (single _base_ inheritance)
+src/mv3d/
+  core/             config loading, seeded RNG streams                  [Phase 0]
+  datasets/         schema.py, synthetic.py, io.py                      [Phase 0]
+  evaluation/       timing.py, system_info.py                           [Phase 0]
+  visualization/    cameras.py, observations.py, style.py               [Phase 0]
+  camera/ geometry/                                                     [Phase 1]
+  features/ matching/ sfm/ optimization/ stereo/ mvs/ neural/ selection/ [later]
+scripts/            inspect_environment.py, generate_synthetic_dataset.py, visualize_dataset.py
+benchmarks/         benchmark_environment.py
+tests/unit/         geometry, generator, I/O, config, timing tests
+tests/integration/  CLI end-to-end tests (subprocess)
+data/               synthetic/ calibration/ smartphone/ eth3d/ dtu/   (git-ignored)
+outputs/            figures, benchmarks, environment reports          (git-ignored)
+docs/               reports, conventions, datasets; theory/ interactive/ report/ reserved
+app/ experiments/   reserved for later phases
+```
+
+## Installation (Windows, PowerShell)
+
+Python 3.11 is used because every optional dependency planned for later phases
+(Open3D, PyTorch, PySide6, PyVista) publishes wheels for it.
+
+```powershell
+cd C:\Users\pc\Downloads\multiview-3d-reconstruction
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install --upgrade pip
+# exact, tested versions:
+.venv\Scripts\python -m pip install -r requirements\lock-py311.txt
+.venv\Scripts\python -m pip install --no-deps -e .
+```
+
+Linux/macOS: the same commands with `python3.11` and `.venv/bin/python`.
+
+Optional extras are declared but **not installed** in Phase 0: `viz3d` (open3d, pyvista,
+plotly), `gui` (PySide6) and `torch`. On an RTX 50xx GPU (sm_120), install PyTorch
+from the official index with a CUDA 12.8+ build. Do not install it through the extra.
+
+### Docker (CPU only)
+
+```bash
+docker build -t mv3d-phase0 .
+docker run --rm mv3d-phase0            # runs the full test suite
+```
+
+## Reproducible execution (from the repository root)
+
+In Git Bash, set `export PYTHONUTF8=1`. In PowerShell, set `$env:PYTHONUTF8=1`.
+Use `.venv\Scripts\python` in place of `python` if the venv is not activated.
+
+```bash
+# 1. Environment report  -> outputs/environment/ (+ optional docs copy)
+python scripts/inspect_environment.py --markdown docs/environment_report.md
+
+# 2. Default dataset (seed 42, 8 cameras, 500 points, noise-free) -> data/synthetic/orbit8_box500_v1/
+python scripts/generate_synthetic_dataset.py
+#    Variants used in the Phase 0 report:
+python scripts/generate_synthetic_dataset.py --set dataset.noise.sigma_px=0.5 \
+    --set dataset.dropout.probability=0.1 --set dataset.outliers.fraction=0.05 \
+    --set dataset.name=orbit8_box500_noisy_v1
+python scripts/generate_synthetic_dataset.py --set dataset.scene.type=plane --set dataset.name=orbit8_plane500_v1
+
+# 3. Figures -> outputs/figures/phase0/
+python scripts/visualize_dataset.py
+python scripts/visualize_dataset.py --dataset data/synthetic/orbit8_box500_noisy_v1 --prefix noisy_
+python scripts/visualize_dataset.py --dataset data/synthetic/orbit8_plane500_v1 --prefix plane_
+
+# 4. Benchmark -> outputs/benchmarks/phase0/benchmark_phase0.{json,csv}
+python benchmarks/benchmark_environment.py
+
+# 5. Tests
+python -m pytest                      # all (unit + integration)
+python -m pytest tests/unit           # unit only
+python -m pytest -m integration       # CLI end-to-end only
+```
+
+Every script has `--help`. The generator refuses to overwrite an existing dataset unless
+`--overwrite` is passed. A dataset is reproducible bit-for-bit from its `config.yaml`,
+and `metadata.json` stores SHA-256 checksums of every array.
+
+## Conventions in one paragraph
+
+Column vectors. The camera frame is X right, Y down, Z forward. Poses are
+**world-to-camera**, $X_c = R_{cw} X_w + t_{cw}$, with centre $C_w = -R_{cw}^\top t_{cw}$.
+Intrinsics are in pixels and the world is in metres. Pixel coordinates are zero-based
+with integer values at pixel centres. Width and height are stored explicitly. Full
+statement: [`docs/coordinate_conventions.md`](docs/coordinate_conventions.md).

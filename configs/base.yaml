@@ -1,0 +1,16 @@
+# Base configuration shared by every experiment.
+# Conventions (authoritative text: docs/coordinate_conventions.md):
+#   column vectors; camera frame X right, Y down, Z forward;
+#   world-to-camera X_c = R_cw @ X_w + t_cw ; C_w = -R_cw.T @ t_cw ;
+#   intrinsics in pixels, world in metres, zero-based pixel-centre coordinates.
+
+# Single source of randomness. Every random draw derives from this seed
+# (named streams, see src/mv3d/core/rng.py).
+seed: 42
+
+paths:
+  data_root: data
+  outputs_root: outputs
+  figures_dir: outputs/figures/phase0
+  benchmarks_dir: outputs/benchmarks/phase0
+  environment_dir: outputs/environment

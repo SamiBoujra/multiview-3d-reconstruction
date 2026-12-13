@@ -1,0 +1,51 @@
+# Default Phase 0 synthetic dataset: 8 cameras on a circular orbit around a
+# volumetric box of 500 points. Override any key from the CLI, e.g.
+#   python scripts/generate_synthetic_dataset.py --set dataset.noise.sigma_px=0.5
+_base_: base.yaml
+
+dataset:
+  name: orbit8_box500_v1          # output folder: <output_root>/<name>
+  output_root: data/synthetic
+
+  camera:                          # pinhole, no distortion, no skew
+    width: 640                     # pixels (columns)
+    height: 480                    # pixels (rows)
+    fx: 800.0                      # pixels
+    fy: 800.0                      # pixels
+    cx: 320.0                      # pixels, zero-based
+    cy: 240.0                      # pixels, zero-based
+
+  trajectory:
+    type: circular_orbit
+    num_cameras: 8
+    radius_m: 4.0                  # horizontal orbit radius
+    height_m: 1.5                  # camera height above the target, along world_up
+    start_angle_deg: 0.0           # camera 0 on +X; angles increase CCW seen from +Z
+    target_m: [0.0, 0.0, 0.0]      # every camera looks at this point
+    world_up: [0.0, 0.0, 1.0]      # projects to the top of the image
+
+  scene:
+    type: volume_box               # volume_box | volume_ball | plane
+    num_points: 500
+    center_m: [0.0, 0.0, 0.0]
+    half_extent_m: [1.0, 1.0, 1.0] # volume_box
+    radius_m: 1.0                  # volume_ball
+    plane:                         # plane
+      normal: [0.0, 0.0, 1.0]
+      half_size_m: 1.5
+
+  visibility:
+    min_depth_m: 0.0               # keep points with Z_c > min_depth_m (geometric only, no occlusion)
+
+  noise:
+    sigma_px: 0.0                  # isotropic Gaussian std on (u, v); 0 = exact projections
+
+  dropout:
+    probability: 0.0               # independent removal of each visible observation
+
+  outliers:
+    fraction: 0.0                  # fraction of kept observations replaced by uniform random pixels
+    min_error_px: 20.0             # an outlier is at least this far from its true projection
+
+  export:
+    point_images: true             # PNG point visualisations (NOT RGB renderings)

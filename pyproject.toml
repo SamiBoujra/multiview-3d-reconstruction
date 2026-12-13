@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mv3d"
+version = "0.0.1"
+description = "Robust and computationally efficient multi-view 3D reconstruction: geometric and learning-based approaches (research code)."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# Phase 0 core dependencies. Exact resolved versions are recorded in
+# requirements/lock-py311.txt (see README, "Reproducible environment").
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "opencv-python-headless>=4.8",
+    "matplotlib>=3.8",
+    "PyYAML>=6.0",
+    "pytest>=8.0",
+    "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+# None of these are installed in Phase 0. They are declared for later phases.
+viz3d = ["open3d>=0.18", "pyvista>=0.43", "plotly>=5.20"]
+gui = ["PySide6>=6.6"]
+# PyTorch: install the CUDA build explicitly from the PyTorch index when needed
+# (RTX 50xx / sm_120 requires a CUDA 12.8+ build). This extra only pins the CPU/PyPI build.
+torch = ["torch>=2.7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: end-to-end tests that run CLI scripts in a subprocess",
+]

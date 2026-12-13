@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environments
+.venv/
+venv/
+.env
+
+# Data: regenerable or downloaded, never committed
+data/**
+!data/**/
+!data/**/README.md
+!data/**/.gitkeep
+
+# Generated outputs (Phase 0 figures/benchmarks are reproducible from the CLI)
+outputs/**
+!outputs/README.md
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
