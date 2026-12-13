@@ -72,8 +72,8 @@ from the official index with a CUDA 12.8+ build. Do not install it through the e
 ### Docker (CPU only)
 
 ```bash
-docker build -t mv3d-phase0 .
-docker run --rm mv3d-phase0            # runs the full test suite
+docker build -t mv3d .
+docker run --rm mv3d            # runs the full test suite
 ```
 
 ## Reproducible execution (from the repository root)
