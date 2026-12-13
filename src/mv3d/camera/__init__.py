@@ -1,1 +1,1 @@
-"""camera: reserved for a future phase (see mv3d.ROADMAP). Intentionally empty."""
+"""Camera models (Phase 1): pinhole projection, Brown-Conrady distortion, analytic Jacobians."""

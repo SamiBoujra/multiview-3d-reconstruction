@@ -11,43 +11,42 @@ project then studies four questions about that pipeline:
 * **computational efficiency**: runtime and memory on CPU, with optional GPU;
 * **adaptive camera-view selection**: how few views can reach a given accuracy.
 
-## Current status: Phase 0 complete (infrastructure only)
+## Current status: Phase 1 complete
 
 | Component | Status |
 |---|---|
-| Repository layout, packaging, pinned environment, CI, CPU Dockerfile | done |
-| Config system (YAML inheritance + CLI overrides), seeded RNG streams | done |
-| Deterministic synthetic dataset generator + schema + I/O | done |
-| Visualisation (3D scene, trajectory, observations, histograms, HTML viewer) | done |
-| Timing / memory / system-info utilities, Phase 0 benchmark | done |
-| Camera models, geometry, SfM, BA, MVS, learning-based methods, view selection | **not started** (Phase 1+) |
+| Phase 0: layout, pinned environment, CI, CPU Dockerfile, configs, seeded RNG | done |
+| Phase 0: deterministic synthetic dataset generator + schema + I/O, visualisation, timing | done |
+| Phase 1: camera model (pinhole, Brown-Conrady, analytic Jacobians) | done |
+| Phase 1: rotations, transforms, triangulation, epipolar geometry, PnP, RANSAC | done |
+| Phase 1: noise / outlier / camera-layout experiments vs OpenCV, geometry benchmark | done |
+| SfM, bundle adjustment, MVS, learning-based methods, view selection | **not started** |
 
-The empty subpackages are reserved on purpose. They hold no placeholder code. See
-`mv3d.ROADMAP` in [`src/mv3d/__init__.py`](src/mv3d/__init__.py).
-
-Phase 0 results: [`docs/phase0_report.md`](docs/phase0_report.md).
+Reports: [`docs/phase0_report.md`](docs/phase0_report.md), [`docs/phase1_report.md`](docs/phase1_report.md).
 Conventions: [`docs/coordinate_conventions.md`](docs/coordinate_conventions.md).
 Datasets: [`docs/datasets.md`](docs/datasets.md).
 
 ## Repository structure
 
 ```
-configs/            base.yaml, synthetic.yaml, benchmark.yaml (single _base_ inheritance)
+configs/            base.yaml, synthetic.yaml, benchmark.yaml, phase1.yaml (single _base_ inheritance)
 src/mv3d/
   core/             config loading, seeded RNG streams                  [Phase 0]
   datasets/         schema.py, synthetic.py, io.py                      [Phase 0]
   evaluation/       timing.py, system_info.py                           [Phase 0]
   visualization/    cameras.py, observations.py, style.py               [Phase 0]
-  camera/ geometry/                                                     [Phase 1]
+  camera/           pinhole.py, distortion.py                           [Phase 1]
+  geometry/         rotations, transforms, triangulation, epipolar, pnp, ransac  [Phase 1]
   features/ matching/ sfm/ optimization/ stereo/ mvs/ neural/ selection/ [later]
 scripts/            inspect_environment.py, generate_synthetic_dataset.py, visualize_dataset.py
-benchmarks/         benchmark_environment.py
+benchmarks/         benchmark_environment.py, benchmark_geometry.py
+experiments/        phase1_geometry.py (noise / outlier / layout studies)
 tests/unit/         geometry, generator, I/O, config, timing tests
 tests/integration/  CLI end-to-end tests (subprocess)
 data/               synthetic/ calibration/ smartphone/ eth3d/ dtu/   (git-ignored)
 outputs/            figures, benchmarks, environment reports          (git-ignored)
 docs/               reports, conventions, datasets; theory/ interactive/ report/ reserved
-app/ experiments/   reserved for later phases
+app/                reserved for later phases
 ```
 
 ## Installation (Windows, PowerShell)
@@ -102,7 +101,11 @@ python scripts/visualize_dataset.py --dataset data/synthetic/orbit8_plane500_v1 
 # 4. Benchmark -> outputs/benchmarks/phase0/benchmark_phase0.{json,csv}
 python benchmarks/benchmark_environment.py
 
-# 5. Tests
+# 5. Phase 1 experiments (~100 s) and geometry benchmark
+python experiments/phase1_geometry.py          # --quick for a smoke test
+python benchmarks/benchmark_geometry.py
+
+# 6. Tests
 python -m pytest                      # all (unit + integration)
 python -m pytest tests/unit           # unit only
 python -m pytest -m integration       # CLI end-to-end only

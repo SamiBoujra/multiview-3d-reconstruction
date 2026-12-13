@@ -1,1 +1,2 @@
-"""geometry: reserved for a future phase (see mv3d.ROADMAP). Intentionally empty."""
+"""Multi-view geometry (Phase 1): rotations, rigid transforms, triangulation,
+epipolar geometry, PnP and RANSAC."""

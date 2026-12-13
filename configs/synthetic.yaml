@@ -16,13 +16,16 @@ dataset:
     cy: 240.0                      # pixels, zero-based
 
   trajectory:
-    type: circular_orbit
+    type: circular_orbit           # circular_orbit | multi_ring
     num_cameras: 8
     radius_m: 4.0                  # horizontal orbit radius
     height_m: 1.5                  # camera height above the target, along world_up
     start_angle_deg: 0.0           # camera 0 on +X; angles increase CCW seen from +Z
     target_m: [0.0, 0.0, 0.0]      # every camera looks at this point
     world_up: [0.0, 0.0, 1.0]      # projects to the top of the image
+    rings:                         # multi_ring only: [num_cameras, height_m, start_angle_deg] per ring
+      - [8, 0.5, 0.0]
+      - [8, 2.5, 22.5]
 
   scene:
     type: volume_box               # volume_box | volume_ball | plane

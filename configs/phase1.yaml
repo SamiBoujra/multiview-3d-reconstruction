@@ -1,0 +1,33 @@
+# Phase 1 experiments: camera model and two-/multi-view geometry on synthetic data.
+# Each trial regenerates the dataset with seed = trial_seed_base + trial, so the
+# 3D points, the noise and the outliers all change between trials while every
+# run remains reproducible.
+_base_: synthetic.yaml
+
+phase1:
+  output_dir: outputs/experiments/phase1
+  figures_dir: outputs/figures/phase1
+  trial_seed_base: 1000
+
+  noise_sweep:
+    sigmas_px: [0.0, 0.1, 0.25, 0.5, 1.0, 2.0]
+    trials: 20
+    camera_pairs: [[0, 1], [2, 3], [4, 5], [6, 7]]   # adjacent cameras: 45 deg apart on the orbit
+
+  outlier_sweep:
+    sigma_px: 0.5
+    fractions: [0.0, 0.1, 0.2, 0.3, 0.4]
+    trials: 10
+    camera_pairs: [[0, 1], [4, 5]]
+    pnp_threshold_px: 2.0
+    essential_threshold_px: 2.0     # Sampson distance; divided by f for normalised coordinates
+    ransac_confidence: 0.999
+    ransac_max_iterations: 10000
+
+  trajectory_study:
+    sigma_px: 0.5
+    trials: 20
+    variants:
+      single_ring_8:  {type: circular_orbit, num_cameras: 8,  height_m: 1.5}
+      single_ring_16: {type: circular_orbit, num_cameras: 16, height_m: 1.5}
+      two_rings_16:   {type: multi_ring, rings: [[8, 0.5, 0.0], [8, 2.5, 22.5]]}

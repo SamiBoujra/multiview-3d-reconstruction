@@ -1,3 +1,3 @@
 # experiments
 
-Reserved for experiment scripts and configs from Phase 1 onward. Each experiment will record its config, seed, git commit and system info.
+One script per study. Phase 1: `phase1_geometry.py` (config `configs/phase1.yaml`). Each run records its config, seeds, OpenCV version and system info in `summary.json`.
