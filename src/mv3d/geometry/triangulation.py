@@ -11,11 +11,13 @@ observations are returned as NaN.
   (minimises the sum of squared perpendicular 3D distances).
 * :func:`refine_points` - Levenberg-Marquardt on the pixel reprojection error,
   i.e. the maximum-likelihood estimate under isotropic Gaussian pixel noise.
+* :func:`triangulate_robust` - (Phase 2) per-track outlier rejection by exhaustive
+  pairwise hypotheses, cheirality and triangulation-angle checks.
 """
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import NamedTuple, Sequence
 
 import numpy as np
 
@@ -161,3 +163,101 @@ def triangulation_angle_deg(centers: np.ndarray, X: np.ndarray, mask: np.ndarray
     pair = mask[:, :, None] & mask[:, None, :]
     cosm = np.where(pair, cosm, 1.0)
     return np.degrees(np.arccos(np.clip(cosm.min(axis=(1, 2)), -1, 1)))
+
+
+class RobustTriangulation(NamedTuple):
+    X: np.ndarray  # (N, 3); NaN where invalid
+    inliers: np.ndarray  # (N, V) bool, observations consistent with X
+    valid: np.ndarray  # (N,) bool
+    angle_deg: np.ndarray  # (N,) largest ray angle over the inlier views
+    rms_px: np.ndarray  # (N,) reprojection RMS over the inliers
+
+
+def reprojection_error_matrix(cameras: Sequence[PinholeCamera], uv: np.ndarray, mask: np.ndarray,
+                              X: np.ndarray) -> np.ndarray:
+    """Pixel error (N, V); ``inf`` behind a camera, for non-finite X, or where unobserved."""
+    N, V = mask.shape
+    err = np.full((N, V), np.inf)
+    finite = np.all(np.isfinite(X), axis=1)
+    Xs = np.where(finite[:, None], X, 0.0)
+    for v, cam in enumerate(cameras):
+        m = mask[:, v] & finite
+        if m.any():
+            p = cam.project(Xs[m])
+            e = np.linalg.norm(p.uv - uv[m, v], axis=1)
+            e[~p.in_front] = np.inf
+            err[m, v] = e
+    return err
+
+
+def triangulate_robust(cameras: Sequence[PinholeCamera], uv: np.ndarray, mask: np.ndarray,
+                       threshold_px: float, min_angle_deg: float = 1.0,
+                       min_views: int = 2) -> RobustTriangulation:
+    """Outlier-tolerant triangulation of every track.
+
+    1. *Exhaustive pairwise hypotheses*: for every view pair (a, b) observed by a
+       point, the two-view DLT point is a hypothesis; it is valid if it lies in front
+       of both cameras and its ray angle is at least ``min_angle_deg``. Each hypothesis
+       is scored on all of the point's observations (inliers: reprojection error
+       ``<= threshold_px`` and positive depth; ties broken by the truncated squared
+       error, MSAC-style). This is deterministic: no random sampling is needed
+       because a track has at most V(V-1)/2 minimal samples.
+    2. DLT + LM on the best inlier set, then inliers re-classified with the refined
+       point and LM repeated once if the set changed.
+    3. A point is valid if it has ``>= min_views`` inliers, all in front of their
+       cameras, and an inlier ray angle ``>= min_angle_deg``.
+    """
+    N, V = mask.shape
+    xn = normalized_tracks(cameras, uv, mask)
+    R, t = _poses(cameras)
+    centers = np.stack([c.center for c in cameras])
+    thr2 = threshold_px**2
+    best_cnt = np.full(N, -1)
+    best_score = np.full(N, np.inf)
+    best_inl = np.zeros((N, V), bool)
+    for a in range(V):
+        for b in range(a + 1, V):
+            idx = np.flatnonzero(mask[:, a] & mask[:, b])
+            if idx.size == 0:
+                continue
+            pm = np.ones((idx.size, 2), bool)
+            Xh = triangulate_dlt(R[[a, b]], t[[a, b]], xn[idx][:, [a, b]], pm)
+            ang = triangulation_angle_deg(centers[[a, b]], Xh, pm)
+            err = reprojection_error_matrix(cameras, uv[idx], mask[idx], Xh)
+            ok = np.isfinite(err[:, a]) & np.isfinite(err[:, b]) & (ang >= min_angle_deg)
+            inl = (err <= threshold_px) & ok[:, None]
+            cnt = inl.sum(1)
+            score = np.where(mask[idx], np.minimum(np.where(np.isfinite(err), err**2, thr2), thr2), 0.0).sum(1)
+            better = ok & ((cnt > best_cnt[idx]) | ((cnt == best_cnt[idx]) & (score < best_score[idx])))
+            j = idx[better]
+            best_cnt[j], best_score[j], best_inl[j] = cnt[better], score[better], inl[better]
+
+    inl = best_inl & mask
+    X = np.full((N, 3), np.nan)
+    for _ in range(2):
+        cand = inl.sum(1) >= 2
+        if not cand.any():
+            break
+        X0 = triangulate_dlt(R, t, xn[cand], inl[cand])
+        Xr, _ = refine_points(cameras, uv[cand], inl[cand], X0)
+        X[cand] = Xr
+        X[~cand] = np.nan
+        err = reprojection_error_matrix(cameras, uv, mask, X)
+        new_inl = mask & (err <= threshold_px)
+        if np.array_equal(new_inl, inl):
+            break
+        inl = new_inl
+    err = reprojection_error_matrix(cameras, uv, mask, X)
+    inl = mask & (err <= threshold_px)
+    ang = np.zeros(N)
+    has = inl.sum(1) >= 2
+    if has.any():
+        ang[has] = triangulation_angle_deg(centers, X[has], inl[has])
+    valid = has & (inl.sum(1) >= min_views) & (ang >= min_angle_deg) & np.all(np.isfinite(X), axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rms = np.sqrt((np.where(inl, err, 0.0) ** 2).sum(1) / np.maximum(inl.sum(1), 1))
+    X[~valid] = np.nan
+    inl[~valid] = False
+    rms[~valid] = np.nan
+    ang[~valid] = np.nan
+    return RobustTriangulation(X, inl, valid, ang, rms)

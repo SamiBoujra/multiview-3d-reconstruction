@@ -1,0 +1,63 @@
+# Phase 2 experiments: robust triangulation, bundle adjustment and incremental SfM
+# on synthetic data. Trial k regenerates the dataset with seed = trial_seed_base + k
+# (points, noise and outliers all change); RANSAC draws from the named stream "sfm"
+# of the same seed, so every run is reproducible.
+_base_: synthetic.yaml
+
+phase2:
+  output_dir: outputs/experiments/phase2
+  figures_dir: outputs/figures/phase2
+  trial_seed_base: 2000
+
+  sfm:                              # options of mv3d.sfm.incremental (defaults shown explicitly)
+    init: {min_common: 30, max_pairs: 10, min_points: 30, min_median_angle_deg: 3.0}
+    ransac: {essential_threshold_px: 2.0, pnp_threshold_px: 2.0, confidence: 0.999, max_iterations: 10000}
+    triangulation: {threshold_px: 2.0, min_angle_deg: 2.0, min_views: 2}
+    registration: {min_inliers: 20}
+    ba: {mode: every, loss: cauchy, loss_scale_px: 1.0, max_iter: 50, ftol: 1.0e-6, final_rounds: 3}
+    filter: {max_reproj_px: 2.0}
+
+  # All pixel thresholds of the SfM options above (essential, PnP, triangulation, filter)
+  # are replaced per experiment by max(min_px, sigma_multiple * sigma) and the robust-loss
+  # scale by max(min_loss_scale_px, loss_scale_sigma_multiple * sigma): the pipeline is
+  # told the noise level, as a practitioner would set thresholds from the expected noise.
+  # At sigma = 0.5 px this reproduces the values above (2 px, 1 px).
+  noise_adaptive:
+    sigma_multiple: 4.0
+    min_px: 2.0
+    loss_scale_sigma_multiple: 2.0
+    min_loss_scale_px: 1.0
+  gross_error_m: 0.05               # a reconstructed point farther than this from the truth is "gross"
+
+  ba_validation:                    # BA from perturbed ground truth: ours vs SciPy, chi-square check
+    sigmas_px: [0.25, 0.5, 1.0]
+    trials: 10
+    perturbation: {rotation_rad: 0.01, translation_m: 0.05, points_m: 0.03}
+
+  sfm_noise:
+    sigmas_px: [0.0, 0.25, 0.5, 1.0, 2.0]
+    trials: 10
+
+  sfm_outliers:
+    sigma_px: 0.5
+    fractions: [0.0, 0.1, 0.2, 0.3, 0.4]
+    losses: [squared, huber, cauchy]
+    extra_variants:                 # name: SfM option overrides
+      cauchy_min_views_3: {ba: {loss: cauchy}, triangulation: {min_views: 3}}
+    trials: 10
+
+  ba_strategy:
+    sigma_px: 0.5
+    outlier_fraction: 0.2
+    modes: [none, final, every]
+    trials: 10
+
+  layouts:                          # camera configuration: calibrated SfM + intrinsics observability
+    sigma_px: 0.5
+    trials: 10
+    intrinsics_perturbation: {fx_rel: 0.02, fy_rel: -0.01, cx_px: 3.0, cy_px: -2.0}
+    observability_points: 100       # dense Jacobian SVD: kept small
+    variants:
+      single_ring_8:  {type: circular_orbit, num_cameras: 8,  height_m: 1.5}
+      single_ring_16: {type: circular_orbit, num_cameras: 16, height_m: 1.5}
+      two_rings_16:   {type: multi_ring, rings: [[8, 0.5, 0.0], [8, 2.5, 22.5]]}

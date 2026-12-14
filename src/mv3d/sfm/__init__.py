@@ -1,1 +1,1 @@
-"""sfm: reserved for a future phase (see mv3d.ROADMAP). Intentionally empty."""
+"""Structure from motion. Phase 2: :mod:`mv3d.sfm.incremental`."""
