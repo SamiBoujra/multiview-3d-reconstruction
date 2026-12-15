@@ -11,7 +11,7 @@ project then studies four questions about that pipeline:
 * **computational efficiency**: runtime and memory on CPU, with optional GPU;
 * **adaptive camera-view selection**: how few views can reach a given accuracy.
 
-## Current status: Phase 2 complete
+## Current status: Phase 3 complete
 
 | Component | Status |
 |---|---|
@@ -22,30 +22,34 @@ project then studies four questions about that pipeline:
 | Phase 1: noise / outlier / camera-layout experiments vs OpenCV, geometry benchmark | done |
 | Phase 2: robust triangulation, bundle adjustment (dense Schur LM, robust losses), incremental SfM | done |
 | Phase 2: SfM noise / outlier / BA-strategy / camera-layout experiments, intrinsics observability | done |
+| Phase 3: exact renderer of textured planar scenes, SIFT/ORB features, matching, verification, tracks | done |
+| Phase 3: images-to-reconstruction pipeline evaluated stage by stage against ground truth | done |
 | Feature matching, dense stereo / MVS, learning-based methods, view selection | **not started** |
 
 Reports: [`docs/phase0_report.md`](docs/phase0_report.md), [`docs/phase1_report.md`](docs/phase1_report.md),
-[`docs/phase2_report.md`](docs/phase2_report.md).
+[`docs/phase2_report.md`](docs/phase2_report.md), [`docs/phase3_report.md`](docs/phase3_report.md).
 Conventions: [`docs/coordinate_conventions.md`](docs/coordinate_conventions.md).
 Datasets: [`docs/datasets.md`](docs/datasets.md).
 
 ## Repository structure
 
 ```
-configs/            base.yaml, synthetic.yaml, benchmark.yaml, phase1.yaml, phase2.yaml (single _base_ inheritance)
+configs/            base.yaml, synthetic.yaml, benchmark.yaml, phase1.yaml, phase2.yaml, phase3.yaml (single _base_ inheritance)
 src/mv3d/
   core/             config loading, seeded RNG streams                  [Phase 0]
-  datasets/         schema.py, synthetic.py, io.py                      [Phase 0]
+  datasets/         schema.py, synthetic.py, io.py [Phase 0]; rendered.py [Phase 3]
   evaluation/       timing.py, system_info.py                           [Phase 0]
   visualization/    cameras.py, observations.py, style.py               [Phase 0]
   camera/           pinhole.py, distortion.py                           [Phase 1]
   geometry/         rotations, transforms, triangulation, epipolar, pnp, ransac  [Phase 1]
   optimization/     bundle_adjustment, scipy_reference, observability       [Phase 2]
-  sfm/              incremental.py                                      [Phase 2]
+  sfm/              incremental.py [Phase 2]; pipeline.py (images -> SfM) [Phase 3]
+  features/         detection.py (SIFT/ORB)                             [Phase 3]
+  matching/         pairwise.py (matching, verification, tracks)        [Phase 3]
   features/ matching/ stereo/ mvs/ neural/ selection/                    [later]
 scripts/            inspect_environment.py, generate_synthetic_dataset.py, visualize_dataset.py
 benchmarks/         benchmark_environment.py, benchmark_geometry.py
-experiments/        phase1_geometry.py, phase2_sfm.py
+experiments/        phase1_geometry.py, phase2_sfm.py, phase3_images.py
 tests/unit/         geometry, generator, I/O, config, timing tests
 tests/integration/  CLI end-to-end tests (subprocess)
 data/               synthetic/ calibration/ smartphone/ eth3d/ dtu/   (git-ignored)
@@ -112,6 +116,9 @@ python benchmarks/benchmark_geometry.py
 
 # Phase 2 BA / SfM experiments (~50 min; --quick for a smoke test)
 python experiments/phase2_sfm.py
+
+# Phase 3 rendered-image experiments (~25 min; --quick for a smoke test)
+python experiments/phase3_images.py
 
 # 6. Tests
 python -m pytest                      # all (unit + integration)

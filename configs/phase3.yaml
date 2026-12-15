@@ -1,0 +1,66 @@
+# Phase 3: images -> features -> matches -> tracks -> incremental SfM, on rendered
+# images of a textured synthetic scene with exact ground truth (depth, face ids).
+# Trial k: seed = trial_seed_base + k (textures, sensor noise, RANSAC all change).
+_base_: synthetic.yaml
+
+dataset:
+  trajectory:
+    type: multi_ring                 # two heights: required for self-calibration (Phase 2)
+    rings:                           # 16 per ring: 22.5 deg steps (45 deg is too wide for SIFT)
+      - [16, 0.5, 0.0]
+      - [16, 2.5, 11.25]
+
+render:
+  supersample: 2                     # render at 2x, area-average down (anti-aliasing)
+  background: 90.0                   # grey level of empty pixels
+  sensor_noise_sigma: 2.0            # grey levels (0-255), Gaussian, before uint8 rounding
+  scene:
+    texture_px_per_m: 300
+    shapes_per_m2: 60
+    light_dir: [0.4, -0.3, 1.0]
+    ambient: 0.45
+    ground: {z_m: -0.6, half_size_m: 2.0}
+    boxes:
+      - {center_m: [0.0, 0.0, -0.1],   size_m: [1.0, 1.0, 1.0], yaw_deg: 0.0}
+      - {center_m: [0.95, -0.75, -0.35], size_m: [0.5, 0.7, 0.5], yaw_deg: 30.0}
+      - {center_m: [-0.85, 0.7, -0.2],  size_m: [0.6, 0.6, 0.8], yaw_deg: -20.0}
+
+phase3:
+  output_dir: outputs/experiments/phase3
+  figures_dir: outputs/figures/phase3
+  trial_seed_base: 3000
+  correct_threshold_px: 2.0          # a match is correct if within this distance of the exact transfer
+  gross_error_m: 0.05
+
+  pipeline:                          # options of mv3d.sfm.pipeline.run_image_sfm
+    features: {method: sift, max_features: 4000, correct_offset: true, contrast_threshold: 0.02}
+    matching: {ratio: 0.8, mutual: true, solver: cv2_5pt_magsac, threshold_px: 2.0, min_inliers: 15,
+               confidence: 0.999, max_iterations: 1000, refine: false}   # MAGSAC: 1000 iters = same inliers, 7x faster
+    tracks: {min_length: 2}
+    sfm:
+      ransac: {essential_threshold_px: 2.0, pnp_threshold_px: 2.0, confidence: 0.999, max_iterations: 10000}
+      triangulation: {threshold_px: 2.0, min_angle_deg: 2.0, min_views: 2}
+      registration: {min_inliers: 20, solver: cv2_p3p}
+      ba: {mode: geometric, growth_ratio: 1.25, loss: cauchy, loss_scale_px: 1.0, max_iter: 50, ftol: 1.0e-6,
+           final_rounds: 3}
+      filter: {max_reproj_px: 2.0}
+
+  matching_study:                    # pairs grouped by viewpoint change; no SfM
+    trials: 3
+    separations: [1, 2, 3, 4]        # ring steps of 22.5 deg on the same ring
+    cross_ring: true                 # plus pairs (i, i + 16): same azimuth +- 11.25 deg, other ring
+    ratios: [0.7, 0.8, 0.9]
+    variants:                        # name: feature options
+      sift: {method: sift, correct_offset: true}
+      sift_no_offset_correction: {method: sift, correct_offset: false}
+      orb: {method: orb}
+
+  end_to_end:
+    trials: 3
+    variants:                        # name: overrides (pipeline groups, or render.sensor_noise_sigma)
+      sift: {}
+      sift_no_offset_correction: {features: {correct_offset: false}}
+      orb: {features: {method: orb}}
+      sift_min_views_3: {sfm: {triangulation: {min_views: 3}}}
+      sift_sensor_noise_8: {render: {sensor_noise_sigma: 8.0}}
+    self_calibration: {fx_rel: 0.02, fy_rel: -0.01, cx_px: 3.0, cy_px: -2.0}

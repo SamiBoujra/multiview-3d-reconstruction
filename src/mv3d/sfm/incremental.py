@@ -14,7 +14,8 @@ Pipeline (each step logged in ``Reconstruction.log``):
    ``init.min_median_angle_deg`` is accepted. Gauge: the first camera is the world
    frame, ``|t|`` of the second is 1 (unit baseline).
 2. **Registration loop.** The unregistered camera that sees the most reconstructed
-   points is registered by RANSAC PnP (Phase 1) if it has ``>= registration.min_inliers``
+   points is registered by RANSAC PnP (``registration.solver``: this project's 6-point
+   DLT RANSAC, or OpenCV's P3P RANSAC as hypothesis generator; LM refinement either way) if it has ``>= registration.min_inliers``
    inliers; otherwise the next candidate is tried; the loop ends when none succeeds.
 3. After each registration: the new camera's PnP inliers are added to existing
    tracks; tracks with >= 2 registered observations that are not yet reconstructed
@@ -28,8 +29,11 @@ Pipeline (each step logged in ``Reconstruction.log``):
    anything, at most ``ba.final_rounds`` times). Only here are points with fewer than
    ``triangulation.min_views`` observations removed.
 
-``ba.mode``: ``every`` (global BA after every registration), ``final`` (only step 4),
-``none`` (no BA at all; points are still triangulated with DLT + LM).
+``ba.mode``: ``every`` (global BA after every registration), ``geometric`` (global BA
+after a registration only once the number of registered cameras has grown by the
+factor ``ba.growth_ratio`` since the last BA, the schedule used by COLMAP's global
+BA; O(log V) BAs instead of O(V)), ``final`` (only step 4), ``none`` (no BA at all;
+points are still triangulated with DLT + LM).
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ import numpy as np
 
 from mv3d.camera.pinhole import Intrinsics, PinholeCamera
 from mv3d.geometry.epipolar import estimate_relative_pose
-from mv3d.geometry.pnp import solve_pnp_ransac
+from mv3d.geometry.pnp import solve_pnp_ransac, solve_pnp_ransac_cv2
 from mv3d.geometry.triangulation import (
     reprojection_error_matrix, triangulate_robust, triangulation_angle_deg,
 )
@@ -54,9 +58,9 @@ DEFAULT_OPTIONS: dict[str, Any] = {
     "ransac": {"essential_threshold_px": 2.0, "pnp_threshold_px": 2.0, "confidence": 0.999,
                "max_iterations": 10000},
     "triangulation": {"threshold_px": 2.0, "min_angle_deg": 2.0, "min_views": 2},
-    "registration": {"min_inliers": 20},
+    "registration": {"min_inliers": 20, "solver": "ours"},
     "ba": {"mode": "every", "loss": "cauchy", "loss_scale_px": 1.0, "max_iter": 50, "ftol": 1e-6,
-           "final_rounds": 3},
+           "final_rounds": 3, "growth_ratio": 1.25},
     "filter": {"max_reproj_px": 2.0},
 }
 
@@ -70,8 +74,12 @@ def merge_options(options: Mapping[str, Any] | None) -> dict[str, Any]:
             if kk not in out[k]:
                 raise KeyError(f"unknown SfM option {k}.{kk}")
             out[k][kk] = vv
-    if out["ba"]["mode"] not in ("every", "final", "none"):
-        raise ValueError("ba.mode must be every | final | none")
+    if out["ba"]["mode"] not in ("every", "geometric", "final", "none"):
+        raise ValueError("ba.mode must be every | geometric | final | none")
+    if out["registration"]["solver"] not in ("ours", "cv2_p3p"):
+        raise ValueError("registration.solver must be ours | cv2_p3p")
+    if out["ba"]["growth_ratio"] <= 1.0:
+        raise ValueError("ba.growth_ratio must be > 1")
     return out
 
 
@@ -246,9 +254,11 @@ def run_incremental_sfm(intrinsics: Sequence[Intrinsics], uv: np.ndarray, mask: 
             rec.log.append({"step": "triangulate", "tag": tag, "candidates": int(todo.size),
                             "new_points": int((~was_valid).sum()), "retriangulated": int(was_valid.sum())})
 
-    if opt["ba"]["mode"] == "every":
+    last_ba_count = [0]
+    if opt["ba"]["mode"] in ("every", "geometric"):
         run_ba("init")
         filter_observations("init")
+        last_ba_count[0] = int(rec.registered.sum())
 
     # ------------------------------------------------------------------ 2-3. registration loop
     while not rec.registered.all():
@@ -262,7 +272,8 @@ def run_incremental_sfm(intrinsics: Sequence[Intrinsics], uv: np.ndarray, mask: 
             with _Timer(tm, "registration"):
                 idx = np.flatnonzero(mask[:, v] & valid)
                 cam0 = PinholeCamera(intrinsics[v], np.eye(3), np.zeros(3))
-                rr = solve_pnp_ransac(cam0, rec.points[idx], uv[idx, v], opt["ransac"]["pnp_threshold_px"], rng,
+                pnp = solve_pnp_ransac if opt["registration"]["solver"] == "ours" else solve_pnp_ransac_cv2
+                rr = pnp(cam0, rec.points[idx], uv[idx, v], opt["ransac"]["pnp_threshold_px"], rng,
                                       confidence=opt["ransac"]["confidence"],
                                       max_iterations=opt["ransac"]["max_iterations"])
             entry = {"step": "register_candidate", "camera": int(v), "visible_points": n_vis,
@@ -276,9 +287,12 @@ def run_incremental_sfm(intrinsics: Sequence[Intrinsics], uv: np.ndarray, mask: 
             rec.registration_order.append(int(v))
             rec.obs[idx[rr.inliers], v] = True
             triangulate_new(f"after_{v}")
-            if opt["ba"]["mode"] == "every":
+            n_reg = int(rec.registered.sum())
+            if opt["ba"]["mode"] == "every" or (
+                    opt["ba"]["mode"] == "geometric" and n_reg >= opt["ba"]["growth_ratio"] * last_ba_count[0]):
                 run_ba(f"after_{v}")
                 filter_observations(f"after_{v}")
+                last_ba_count[0] = n_reg
             done = True
             break
         if not done:

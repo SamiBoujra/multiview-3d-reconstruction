@@ -24,6 +24,9 @@ Linear algebra. Normal equations ``[[U, W], [W^T, V]] [dc; dp] = -[g_c; g_p]`` a
 reduced to the camera system ``S dc = -(g_c - W V^-1 g_p)`` with ``S = U - W V^-1 W^T``
 (``V`` is block-diagonal with 3x3 blocks, one per point). ``S`` is dense of size
 ``6 C (+4)``, i.e. a *dense Schur* solver: ideal for tens of cameras, not thousands.
+It is assembled block-wise: only pairs of observations of the same point contribute
+(``sum_p k_p^2`` 6x6 or 10x10 blocks for track lengths ``k_p``), scattered with
+``np.bincount``; nothing of size ``M x 6C`` is formed.
 Damping is Marquardt-style, ``lambda * diag(H)``, and lambda follows Nielsen's
 gain-ratio rule.
 """
@@ -190,29 +193,47 @@ def bundle_adjust(cameras: Sequence[PinholeCamera], points: np.ndarray, cam_idx:
     stop, it, accepted = "max_iter", 0, 0
     I3 = np.eye(3)
 
+    # Structure (constant during the solve). Each observation touches the 6 pose
+    # parameters of its camera and, optionally, the 4 shared intrinsics: ``cols`` lists
+    # those columns of the reduced (camera) system. ``pa``/``pb`` enumerate all ordered
+    # pairs of observations of the same point; the Schur complement only couples those.
+    kdim = 4 if prob.refine_intrinsics else 0
+    dd = 6 + kdim
+    cols = 6 * prob.cam_idx[:, None] + np.arange(6)[None]
+    if kdim:
+        cols = np.concatenate([cols, np.broadcast_to(6 * C + np.arange(4), (prob.M, 4))], axis=1)
+    order = np.argsort(prob.pt_idx, kind="stable")
+    counts = np.bincount(prob.pt_idx, minlength=N)
+    starts = np.concatenate([[0], np.cumsum(counts)[:-1]])
+    k_of = counts[prob.pt_idx[order]]  # group size of each sorted observation
+    pa = np.repeat(order, k_of)
+    first = np.repeat(starts[prob.pt_idx[order]], k_of)
+    within = np.arange(pa.size) - np.repeat(np.cumsum(k_of) - k_of, k_of)
+    pb = order[first + within]
+    lin_pairs = (cols[pa][:, :, None] * D + cols[pb][:, None, :]).ravel()
+    lin_self = (cols[:, :, None] * D + cols[:, None, :]).ravel()
+
+    def scatter_DD(lin, vals):
+        return np.bincount(lin, weights=vals.ravel(), minlength=D * D).reshape(D, D)
+
     for it in range(1, max_iter + 1):
         s = np.sum(r * r, axis=1)
         w = np.sqrt(robust_weight(s, loss, loss_scale_px))
         rw = r * w[:, None]
-        # Reduced (camera + intrinsics) Jacobian per observation, (M, 2, D), dense.
-        projs = [projector(c, cams[c]) for c in range(C)]
-        Jr = np.zeros((prob.M, 2, D))
-        for c, m in enumerate(prob.obs_of_cam):
-            if m.size:
-                Jr[m, :, 6 * c:6 * c + 6] = Jc[m] @ projs[c]
-        if Jk is not None:
-            Jr[:, :, 6 * C:] = Jk
-        Jr *= w[:, None, None]
+        projs = np.stack([projector(c, cams[c]) for c in range(C)])
+        Jr = np.einsum("mki,mij->mkj", Jc, projs[prob.cam_idx])  # (M, 2, 6), gauge-projected
+        if kdim:
+            Jr = np.concatenate([Jr, Jk], axis=2)
+        Jr = Jr * w[:, None, None]
         Jpw = Jp * w[:, None, None]
 
-        U = np.einsum("mki,mkj->ij", Jr, Jr)
-        g_c = np.einsum("mki,mk->i", Jr, rw)
+        U = scatter_DD(lin_self, np.einsum("mki,mkj->mij", Jr, Jr))
+        g_c = np.bincount(cols.ravel(), weights=np.einsum("mki,mk->mi", Jr, rw).ravel(), minlength=D)
         Vb = np.zeros((N, 3, 3))
         np.add.at(Vb, prob.pt_idx, np.einsum("mki,mkj->mij", Jpw, Jpw))
         g_p = np.zeros((N, 3))
         np.add.at(g_p, prob.pt_idx, np.einsum("mki,mk->mi", Jpw, rw))
-        Wb = np.zeros((N, D, 3))
-        np.add.at(Wb, prob.pt_idx, np.einsum("mki,mkj->mij", Jr, Jpw))
+        Wm = np.einsum("mki,mkj->mij", Jr, Jpw)  # (M, dd, 3)
         # Fixed / gauge directions: unit curvature, zero gradient -> zero step.
         gauge = np.zeros((D, D))
         for c in range(C):
@@ -229,14 +250,17 @@ def bundle_adjust(cameras: Sequence[PinholeCamera], points: np.ndarray, cam_idx:
             Ud = U + np.diag(dU) + gauge
             Vd = Vb + dV[:, :, None] * I3[None]
             Vinv = np.linalg.inv(Vd)
-            WV = np.einsum("pdi,pij->pdj", Wb, Vinv)
-            S = Ud - np.einsum("pdj,pej->de", WV, Wb)
-            rhs = -(g_c - np.einsum("pdj,pj->d", WV, g_p))
+            Y = np.einsum("mdi,mij->mdj", Wm, Vinv[prob.pt_idx])  # W_m V_p^-1
+            S = Ud - scatter_DD(lin_pairs, np.einsum("pdj,pej->pde", Y[pa], Wm[pb]))
+            yg = np.einsum("mdj,mj->md", Y, g_p[prob.pt_idx])
+            rhs = -(g_c - np.bincount(cols.ravel(), weights=yg.ravel(), minlength=D))
             try:
                 dc = np.linalg.solve(S, rhs)
             except np.linalg.LinAlgError:
                 dc = np.linalg.lstsq(S, rhs, rcond=None)[0]
-            dp = -np.einsum("pij,pj->pi", Vinv, g_p + np.einsum("pdi,d->pi", Wb, dc))
+            wdc = np.zeros((N, 3))
+            np.add.at(wdc, prob.pt_idx, np.einsum("mdi,md->mi", Wm, dc[cols]))
+            dp = -np.einsum("pij,pj->pi", Vinv, g_p + wdc)
 
             # Candidate state.
             cand_cams = []

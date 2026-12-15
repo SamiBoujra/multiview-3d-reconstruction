@@ -135,3 +135,37 @@ def solve_pnp_ransac(camera: PinholeCamera, X_w: np.ndarray, uv: np.ndarray, thr
         res.inliers = reprojection_errors(camera, R, t, X_w, uv) <= threshold_px
         res.num_inliers = int(res.inliers.sum())
     return res
+
+
+def solve_pnp_ransac_cv2(camera: PinholeCamera, X_w: np.ndarray, uv: np.ndarray, threshold_px: float,
+                         rng: np.random.Generator, confidence: float = 0.999, max_iterations: int = 10_000,
+                         refine: bool = True) -> RansacResult:
+    """OpenCV P3P-RANSAC as the hypothesis generator, then the same LM refinement and
+    inlier classification as :func:`solve_pnp_ransac` (only the sampling stage differs).
+
+    Distortion-free cameras only (OpenCV receives ``K`` and no distortion coefficients).
+    ``cv2.setRNGSeed`` is called with a value drawn from ``rng`` for reproducibility.
+    """
+    import cv2
+
+    if camera.distortion is not None:
+        raise ValueError("solve_pnp_ransac_cv2 supports distortion-free cameras only")
+    n = X_w.shape[0]
+    fail = RansacResult(None, np.zeros(n, bool), 0, 0)
+    if n < 4:
+        return fail
+    cv2.setRNGSeed(int(rng.integers(2**31 - 1)))
+    ok, rvec, tvec, inl = cv2.solvePnPRansac(X_w.astype(np.float64), uv.astype(np.float64), camera.intrinsics.K,
+                                             None, iterationsCount=int(max_iterations),
+                                             reprojectionError=float(threshold_px), confidence=float(confidence),
+                                             flags=cv2.SOLVEPNP_P3P)
+    if not ok or inl is None or len(inl) < 4:
+        return fail
+    R = cv2.Rodrigues(rvec)[0]
+    t = tvec.ravel()
+    mask = np.zeros(n, bool)
+    mask[inl.ravel()] = True
+    if refine and mask.sum() >= 6:
+        R, t, _ = refine_pose(camera, R, t, X_w[mask], uv[mask])
+    mask = reprojection_errors(camera, R, t, X_w, uv) <= threshold_px
+    return RansacResult((R, t), mask, -1, int(mask.sum()))
