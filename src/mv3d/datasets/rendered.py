@@ -238,6 +238,16 @@ def render_scene(cfg: Mapping[str, Any], cameras: Sequence[PinholeCamera]) -> Re
 
 
 # ----------------------------------------------------------------------------- ground truth queries
+def ground_truth_depth(faces: Sequence[Face], cam: PinholeCamera) -> tuple[np.ndarray, np.ndarray]:
+    """Exact Z-depth (inf on background) and face index (-1) at every pixel centre of ``cam``.
+
+    Works for any pinhole camera, e.g. a rectified one, so dense methods can be scored
+    in the frame they produce their output in.
+    """
+    _, depth, fid = _raster(faces, cam)
+    return depth, fid
+
+
 def ray_face_hit(faces: Sequence[Face], cam: PinholeCamera, uv: np.ndarray, near: float = 1e-3):
     """Exact first intersection of the rays through ``uv (N, 2)`` with the scene.
 
