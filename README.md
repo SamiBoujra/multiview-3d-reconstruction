@@ -11,7 +11,7 @@ project then studies four questions about that pipeline:
 * **computational efficiency**: runtime and memory on CPU, with optional GPU;
 * **adaptive camera-view selection**: how few views can reach a given accuracy.
 
-## Current status: Phase 4 complete
+## Current status: Phase 5 complete
 
 | Component | Status |
 |---|---|
@@ -26,17 +26,20 @@ project then studies four questions about that pipeline:
 | Phase 3: images-to-reconstruction pipeline evaluated stage by stage against ground truth | done |
 | Phase 4: rectification, two-view stereo (block matching, SGM), plane-sweep MVS, depth-map fusion | done |
 | Phase 4: dense accuracy / completeness against exact depth and surfaces, with GT and SfM poses | done |
+| Phase 5: PatchMatch MVS with per-pixel slanted planes, normal maps, sweep initialisation | done |
+| Phase 5: paired comparison with the Phase 4 sweep, fusion with GT and SfM poses, texture study | done |
 | Learning-based methods, adaptive view selection | **not started** |
 
 Reports: [`docs/phase0_report.md`](docs/phase0_report.md), [`docs/phase1_report.md`](docs/phase1_report.md),
-[`docs/phase2_report.md`](docs/phase2_report.md), [`docs/phase3_report.md`](docs/phase3_report.md), [`docs/phase4_report.md`](docs/phase4_report.md).
+[`docs/phase2_report.md`](docs/phase2_report.md), [`docs/phase3_report.md`](docs/phase3_report.md), [`docs/phase4_report.md`](docs/phase4_report.md),
+[`docs/phase5_report.md`](docs/phase5_report.md).
 Conventions: [`docs/coordinate_conventions.md`](docs/coordinate_conventions.md).
 Datasets: [`docs/datasets.md`](docs/datasets.md).
 
 ## Repository structure
 
 ```
-configs/            base.yaml, synthetic.yaml, benchmark.yaml, phase1.yaml, phase2.yaml, phase3.yaml, phase4.yaml (single _base_ inheritance)
+configs/            base.yaml, synthetic.yaml, benchmark.yaml, phase1.yaml, phase2.yaml, phase3.yaml, phase4.yaml, phase5.yaml (single _base_ inheritance)
 src/mv3d/
   core/             config loading, seeded RNG streams                  [Phase 0]
   datasets/         schema.py, synthetic.py, io.py [Phase 0]; rendered.py [Phase 3]
@@ -50,10 +53,12 @@ src/mv3d/
   matching/         pairwise.py (matching, verification, tracks)        [Phase 3]
   stereo/           rectify.py, matching.py (cost volumes, SGM)        [Phase 4]
   mvs/              plane_sweep.py, planes.py, views.py, fusion.py     [Phase 4]
+                    patchmatch.py (slanted-plane PatchMatch)           [Phase 5]
   neural/ selection/                                                    [later]
 scripts/            inspect_environment.py, generate_synthetic_dataset.py, visualize_dataset.py
 benchmarks/         benchmark_environment.py, benchmark_geometry.py
-experiments/        phase1_geometry.py, phase2_sfm.py, phase3_images.py, phase4_dense.py
+experiments/        phase1_geometry.py, phase2_sfm.py, phase3_images.py, phase4_dense.py,
+                    phase5_patchmatch.py
 tests/unit/         geometry, generator, I/O, config, timing tests
 tests/integration/  CLI end-to-end tests (subprocess)
 data/               synthetic/ calibration/ smartphone/ eth3d/ dtu/   (git-ignored)
@@ -126,6 +131,9 @@ python experiments/phase3_images.py
 
 # Phase 4 dense stereo / MVS experiments (~50 min; --quick for a smoke test)
 python experiments/phase4_dense.py
+
+# Phase 5 PatchMatch MVS experiments (~80 min, 2 scenes; --quick for a smoke test)
+python experiments/phase5_patchmatch.py
 
 # 6. Tests
 python -m pytest                      # all (unit + integration)

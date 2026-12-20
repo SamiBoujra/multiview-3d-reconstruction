@@ -4,6 +4,8 @@
   They are evaluated on non-occluded pixels with a ground-truth surface.
 * Depth maps: density and absolute depth errors; "within tau" counts missing
   estimates as failures, so it combines accuracy and completeness.
+* Normal maps: angle between estimated and true surface normals (camera frame), on
+  pixels with a depth estimate.
 * Point clouds (Knapitsch et al., Tanks and Temples, SIGGRAPH 2017):
   - precision(tau): fraction of points within tau of the true surface (exact
     point-to-face distance);
@@ -32,6 +34,26 @@ def disparity_metrics(d: np.ndarray, d_gt: np.ndarray, mask: np.ndarray, taus=(0
     for t in taus:
         out[f"bad_{t:g}"] = float(np.mean(e[ok] > t)) if ok.any() else float("nan")
     return out
+
+
+def ground_truth_normals(faces: list[Face], cam: PinholeCamera, face_id: np.ndarray) -> np.ndarray:
+    """(H, W, 3) true unit normals in ``cam``'s frame (NaN where no face)."""
+    out = np.full(face_id.shape + (3,), np.nan)
+    for i, f in enumerate(faces):
+        out[face_id == i] = cam.R_cw @ f.normal
+    return out
+
+
+def normal_metrics(n: np.ndarray, n_gt: np.ndarray, valid: np.ndarray, taus_deg=(5.0, 10.0, 20.0)) -> dict:
+    """Angular error (degrees) of normals ``n`` against ``n_gt`` on ``valid`` pixels."""
+    m = valid & np.all(np.isfinite(n_gt), axis=-1) & np.all(np.isfinite(n), axis=-1)
+    if not m.any():
+        return {"normal_median_deg": float("nan")} | {f"normal_within_{t:g}deg": float("nan") for t in taus_deg}
+    a, b = np.asarray(n, float)[m], n_gt[m]
+    cosang = np.sum(a * b, axis=1) / (np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1))
+    ang = np.degrees(np.arccos(np.clip(cosang, -1.0, 1.0)))
+    return {"normal_median_deg": float(np.median(ang))} | {f"normal_within_{t:g}deg": float(np.mean(ang <= t))
+                                                          for t in taus_deg}
 
 
 def depth_metrics(z: np.ndarray, z_gt: np.ndarray, mask: np.ndarray | None = None,

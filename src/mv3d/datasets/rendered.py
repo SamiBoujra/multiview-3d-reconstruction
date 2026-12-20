@@ -80,8 +80,15 @@ class RenderedScene:
 
 
 # ----------------------------------------------------------------------------- textures
-def procedural_texture(h: int, w: int, rng: np.random.Generator, num_shapes: int) -> np.ndarray:
-    """Grey-level texture: multi-scale smoothed noise plus random shapes (corners, blobs)."""
+def procedural_texture(h: int, w: int, rng: np.random.Generator, num_shapes: int,
+                       fine_noise: float = 0.0) -> np.ndarray:
+    """Grey-level texture: multi-scale smoothed noise plus random shapes (corners, blobs).
+
+    The shapes have uniform fill, so their interiors carry no texture. ``fine_noise``
+    (grey levels) adds fine-grained noise (Gaussian, blurred by 1 texel) over everything,
+    shapes included. It is off by default, and no random numbers are drawn for it then,
+    so textures with ``fine_noise=0`` are identical to the Phase 3/4 ones.
+    """
     img = np.zeros((h, w), np.float32)
     for sigma, amp in ((24.0, 0.5), (8.0, 0.3), (2.5, 0.2)):
         n = rng.normal(size=(h, w)).astype(np.float32)
@@ -100,23 +107,28 @@ def procedural_texture(h: int, w: int, rng: np.random.Generator, num_shapes: int
         else:
             pts = (np.array([cx, cy]) + rng.integers(-size, size, size=(int(rng.integers(3, 6)), 2))).astype(np.int32)
             cv2.fillPoly(img, [pts], g, lineType=cv2.LINE_AA)
+    if fine_noise > 0:
+        n = cv2.GaussianBlur(rng.normal(size=(h, w)).astype(np.float32), (0, 0), 1.0)
+        img += float(fine_noise) * n / (n.std() + 1e-9)
     return np.clip(img, 0, 255).astype(np.float32)
 
 
-def _make_face(P0, u_dir, v_dir, size_u, size_v, px_per_m, rng, num_shapes, shade, name) -> Face:
+def _make_face(P0, u_dir, v_dir, size_u, size_v, px_per_m, rng, num_shapes, shade, name,
+               fine_noise: float = 0.0) -> Face:
     w = max(2, int(round(size_u * px_per_m)) + 1)
     h = max(2, int(round(size_v * px_per_m)) + 1)
     e_s = np.asarray(u_dir, float) * size_u / (w - 1)
     e_t = np.asarray(v_dir, float) * size_v / (h - 1)
-    return Face(np.asarray(P0, float), e_s, e_t, procedural_texture(h, w, rng, num_shapes), shade, name)
+    return Face(np.asarray(P0, float), e_s, e_t, procedural_texture(h, w, rng, num_shapes, fine_noise), shade, name)
 
 
-def _oriented_face(center, normal, u, size_u, size_v, px_per_m, rng, num_shapes, shade, name) -> Face:
+def _oriented_face(center, normal, u, size_u, size_v, px_per_m, rng, num_shapes, shade, name,
+                   fine_noise: float = 0.0) -> Face:
     """Rectangle centred at ``center`` with outward ``normal``: ``e_s || u``, ``e_t || normal x u``,
     so that ``e_s x e_t`` points along ``normal``."""
     v = np.cross(normal, u)
     f = _make_face(center - u * size_u / 2 - v * size_v / 2, u, v, size_u, size_v, px_per_m, rng, num_shapes,
-                   shade, name)
+                   shade, name, fine_noise)
     assert np.allclose(f.normal, normal)
     return f
 
@@ -129,6 +141,7 @@ def build_scene_faces(scene: Mapping[str, Any], seed: int) -> list[Face]:
     light = np.asarray(scene["light_dir"], float)
     light /= np.linalg.norm(light)
     amb = float(scene["ambient"])
+    fine = float(scene.get("fine_noise_dn", 0.0))
 
     def shade(n):
         return amb + (1.0 - amb) * max(0.0, float(n @ light))
@@ -137,7 +150,7 @@ def build_scene_faces(scene: Mapping[str, Any], seed: int) -> list[Face]:
     g = scene["ground"]
     hs, z = float(g["half_size_m"]), float(g["z_m"])
     faces.append(_oriented_face(np.array([0.0, 0.0, z]), np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), 2 * hs, 2 * hs,
-                                ppm, rng, int(nshape * 4 * hs * hs), shade(np.array([0, 0, 1.0])), "ground"))
+                                ppm, rng, int(nshape * 4 * hs * hs), shade(np.array([0, 0, 1.0])), "ground", fine))
     for bi, b in enumerate(scene["boxes"]):
         c = np.asarray(b["center_m"], float)
         sx, sy, sz = (float(v) for v in b["size_m"])
@@ -155,7 +168,7 @@ def build_scene_faces(scene: Mapping[str, Any], seed: int) -> list[Face]:
         ]
         for fc, n, u, su, sv, nm in defs:
             faces.append(_oriented_face(fc, n, u, su, sv, ppm, rng, max(4, int(nshape * su * sv)), shade(n),
-                                        f"box{bi}{nm}"))
+                                        f"box{bi}{nm}", fine))
     return faces
 
 
