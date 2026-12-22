@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "mv3d"
 version = "0.0.1"
 description = "Robust and computationally efficient multi-view 3D reconstruction: geometric and learning-based approaches (research code)."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10,<3.13"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -26,12 +28,20 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# None of these are installed in Phase 0. They are declared for later phases.
+# Optional extras (the core package and its CPU tests need none of them).
 viz3d = ["open3d>=0.18", "pyvista>=0.43", "plotly>=5.20"]
-gui = ["PySide6>=6.6"]
+# Phase 6.5 desktop application (mv3d.app); exact versions: requirements/gui-py311.txt.
+gui = ["PySide6>=6.6", "pyvista>=0.43", "pyvistaqt>=0.11", "pillow>=10"]
 # PyTorch: install the CUDA build explicitly from the PyTorch index when needed
 # (RTX 50xx / sm_120 requires a CUDA 12.8+ build). This extra only pins the CPU/PyPI build.
 torch = ["torch>=2.7"]
+# Phase 6 (learned features / stereo / training); exact versions: requirements/neural-py311.txt.
+# LightGlue and RAFT-Stereo are fetched at pinned commits by scripts/fetch_neural_assets.py.
+neural = ["torch>=2.7", "torchvision", "kornia>=0.7", "opt_einsum", "mlflow>=2.10"]
+
+[project.scripts]
+# Desktop application ("Multi-View 3D Reconstruction Lab"); needs the gui extra.
+mv3d-lab = "mv3d.app.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

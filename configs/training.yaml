@@ -1,0 +1,54 @@
+# Phase 6 training runs (scripts/train_stereo.py). Standalone file (no _base_).
+#
+# RAFT-Stereo fine-tuning follows the authors' Middlebury fine-tuning command (README, pinned
+# commit 6e93ed2): --num_steps 4000 --lr 0.00002 --batch_size 2 --train_iters 22 --valid_iters 32
+# --spatial_scale -0.2 0.4 --mixed_precision, AdamW(wd 1e-5, eps 1e-8), OneCycleLR(pct_start 0.01,
+# linear), clip 1.0, loss_gamma 0.9, BN frozen; started from raftstereo-sceneflow.pth as they do.
+# Their crop (384 x 1000) does not fit our 480 x 640 images; 320 x 512 (6.2 GB peak at batch 2,
+# measured) is used. Batch 4 does not fit the 8 GB GPU (8.5 GB peak, 15x slower: measured).
+dataset: data/neural_stereo/stereo_v1
+out_root: outputs/training
+mlflow:
+  tracking_uri: outputs/mlflow/mlflow.db      # sqlite file (relative to the repository root)
+  artifacts: outputs/mlflow/artifacts
+  experiment: phase6_stereo
+
+common:
+  num_steps: 4000
+  batch_size: 2
+  crop: [320, 512]
+  log2_scale: [-0.2, 0.4]
+  train_iters: 22
+  valid_iters: 32
+  lr: 2.0e-5
+  weight_decay: 1.0e-5
+  loss_gamma: 0.9
+  clip_grad: 1.0
+  mixed_precision: true
+  freeze_bn: true
+  val_every: 500
+  val_limit: null                  # all 60 validation pairs
+  seed: 1234
+  num_workers: 4
+
+runs:
+  raft_ft_frozen_encoder:          # feature encoder (fnet) frozen; context encoder, GRUs, heads trained
+    model: raft_stereo
+    init: sceneflow
+    freeze: [fnet]
+  raft_ft_full:                    # every parameter trained
+    model: raft_stereo
+    init: sceneflow
+    freeze: []
+  tiny_scratch:                    # our small network (mv3d.neural.stereo.tiny), random initialisation
+    model: tiny                    # lr / batch: our choice (no reference); same steps and data
+    init: random
+    lr: 1.0e-3
+    batch_size: 4
+    freeze_bn: false
+
+smoke:                             # --smoke: forward, loss, gradients, update, checkpoint, validation
+  num_steps: 20
+  val_every: 10
+  val_limit: 4
+  num_workers: 0

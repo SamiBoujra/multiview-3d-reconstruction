@@ -190,17 +190,31 @@ def _in_image(uv: np.ndarray, width: int, height: int) -> np.ndarray:
 # Generator
 # --------------------------------------------------------------------------- #
 def build_cameras(cfg: Mapping[str, Any]) -> list[Camera]:
+    """Cameras for ``trajectory.type``:
+
+    * ``circular_orbit``: one ring of ``num_cameras`` at ``height_m``.
+    * ``multi_ring``: several rings sharing ``radius_m``; ``rings`` is a list of
+      ``[num_cameras, height_m, start_angle_deg]``. Camera ids run ring by ring.
+      ``num_cameras``/``height_m``/``start_angle_deg`` are ignored.
+    """
     cam_cfg, traj = cfg["camera"], cfg["trajectory"]
-    if traj["type"] != "circular_orbit":
-        raise ValueError(f"unknown trajectory type {traj['type']!r}")
     K = np.array([[cam_cfg["fx"], 0.0, cam_cfg["cx"]],
                   [0.0, cam_cfg["fy"], cam_cfg["cy"]],
                   [0.0, 0.0, 1.0]], dtype=np.float64)
     target = np.asarray(traj["target_m"], dtype=np.float64)
     up = np.asarray(traj["world_up"], dtype=np.float64)
-    centers = circular_orbit_centers(int(traj["num_cameras"]), float(traj["radius_m"]),
-                                     float(traj["height_m"]), target, up,
-                                     float(traj.get("start_angle_deg", 0.0)))
+    if traj["type"] == "circular_orbit":
+        centers = circular_orbit_centers(int(traj["num_cameras"]), float(traj["radius_m"]),
+                                         float(traj["height_m"]), target, up,
+                                         float(traj.get("start_angle_deg", 0.0)))
+    elif traj["type"] == "multi_ring":
+        rings = traj.get("rings") or []
+        if not rings:
+            raise ValueError("multi_ring trajectory needs a non-empty 'rings' list")
+        centers = np.vstack([circular_orbit_centers(int(n), float(traj["radius_m"]), float(h), target, up, float(a))
+                             for n, h, a in rings])
+    else:
+        raise ValueError(f"unknown trajectory type {traj['type']!r} (circular_orbit | multi_ring)")
     cams = []
     for i, C in enumerate(centers):
         R = look_at_rotation(C, target, up)

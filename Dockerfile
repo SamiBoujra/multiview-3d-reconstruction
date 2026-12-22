@@ -1,7 +1,7 @@
-# Minimal CPU-only image that runs the Phase 0 test suite (no GPU, no CUDA).
-#   docker build -t mv3d-phase0 .
-#   docker run --rm mv3d-phase0                 # runs pytest
-#   docker run --rm mv3d-phase0 python scripts/generate_synthetic_dataset.py --out-dir /tmp/ds
+# Minimal CPU-only image that runs the test suite (no GPU, no CUDA).
+#   docker build -t mv3d .
+#   docker run --rm mv3d                 # runs pytest
+#   docker run --rm mv3d python scripts/generate_synthetic_dataset.py --out-dir /tmp/ds
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -23,6 +23,7 @@ RUN pip install --no-deps -e .
 COPY configs ./configs
 COPY scripts ./scripts
 COPY benchmarks ./benchmarks
+COPY experiments ./experiments
 COPY tests ./tests
 
 CMD ["python", "-m", "pytest", "-q"]

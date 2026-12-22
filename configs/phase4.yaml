@@ -1,0 +1,55 @@
+# Phase 4: dense reconstruction (rectified two-view stereo, plane-sweep MVS, depth-map fusion)
+# on the Phase 3 rendered scenes, scored against exact ground-truth depth and surfaces.
+# Trial k: seed = trial_seed_base + k (textures, sensor noise, SfM RANSAC).
+_base_: phase3.yaml
+
+phase4:
+  output_dir: outputs/experiments/phase4
+  figures_dir: outputs/figures/phase4
+  trial_seed_base: 4000
+  trials: 3
+
+  rectification:                     # first scene only; exact checks
+    pairs: [[0, 1], [1, 0], [0, 2], [0, 16]]   # 22.5 deg, swapped, 45 deg, other ring
+
+  two_view:                          # parallel rigs: right camera = left + B along its x axis
+    rig_views: [0, 4, 8, 12]         # left cameras (lower ring)
+    baselines_m: [0.1, 0.2, 0.4]
+    min_depth_m: 1.5                 # search range: from infinity (d = doffs) to this depth
+    occlusion_tol: 1.0e-3
+    lr_check_px: 1.0
+    methods:
+      bm_zncc:     {cost: zncc, window: 9, sgm: false}
+      sgm_census:  {cost: census, window: 1, sgm: true, P1: 8.0, P2: 96.0}
+      sgm_zncc:    {cost: zncc, window: 9, sgm: true, P1: 0.05, P2: 0.6}
+      opencv_sgbm: {block: 5}
+    example: {view: 0, baseline_m: 0.2}
+
+  mvs:
+    sparse_points: sfm               # sfm (Phase 3 pipeline) | ground_truth_samples (tests only)
+    num_sparse_gt_samples: 3000      # only for ground_truth_samples
+    fronto_planes: 256               # ~1-1.6 px steps for 22.5 deg neighbours
+    ground_planes: 128
+    plane_threshold_rel: 0.005       # RANSAC threshold / scene scale (median distance to centroid)
+    range_margin_rel: 0.15           # fronto range: [0.5, 99.5] percentile depth -/+ 15 %
+    sweep: {window: 7, min_std: 4.0, min_zncc: 0.5, P1: 0.03, P2: 0.3}
+    depth_maps:
+      ref_views: [0, 5, 16, 21]      # two per ring
+      variants:
+        fronto_mean4:             {families: [fronto], aggregation: mean, sources: 4}
+        fronto_best2of4:          {families: [fronto], aggregation: best_k, k: 2, sources: 4}
+        fronto_ground_best2of4:   {families: [fronto, ground], aggregation: best_k, k: 2, sources: 4}
+        fronto_ground_best2of4_sgm: {families: [fronto, ground], aggregation: best_k, k: 2, sources: 4, regularize: true}
+        fronto_ground_best2of4_sgm_fill: {families: [fronto, ground], aggregation: best_k, k: 2, sources: 4, regularize: true,
+                                          fill_textureless: true, P2: 1.0}
+        fronto_ground_mean2:      {families: [fronto, ground], aggregation: mean, sources: 2}
+        fronto_ground_best3of6:   {families: [fronto, ground], aggregation: best_k, k: 3, sources: 6}
+    fusion:
+      variant: fronto_ground_best2of4
+      poses: [ground_truth, sfm]
+      min_consistent: [1, 2, 3]
+      max_rel_depth: 0.01
+      max_reproj_px: 1.0
+      voxel_m: 0.002
+      gt_samples: {stride: 2, min_views: 2, voxel_m: 0.005}
+      taus_mm: [1, 2, 5, 10, 20]

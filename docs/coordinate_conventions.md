@@ -52,8 +52,24 @@ K = \begin{pmatrix} f_x & 0 & c_x \\ 0 & f_y & c_y \\ 0 & 0 & 1 \end{pmatrix},
 u = f_x \frac{X_c}{Z_c} + c_x,\quad v = f_y \frac{Y_c}{Z_c} + c_y
 $$
 
-Schema v1 has no skew and no lens distortion. Distortion models arrive in Phase 1
-(`mv3d.camera`), and their coefficient order will be documented there.
+Schema v1 datasets have no skew and no lens distortion. The Phase 1 camera model
+(`mv3d.camera`) adds optional Brown–Conrady distortion on normalised coordinates
+$\mathbf x_n = (X_c/Z_c,\ Y_c/Z_c)$, with $r^2 = x^2 + y^2$:
+
+$$
+\begin{aligned}
+x_d &= x\,(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + 2p_1xy + p_2(r^2 + 2x^2)\\
+y_d &= y\,(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + p_1(r^2 + 2y^2) + 2p_2xy
+\end{aligned}
+\qquad u = f_x x_d + c_x,\quad v = f_y y_d + c_y
+$$
+
+* **Coefficient order: $(k_1, k_2, p_1, p_2, k_3)$.** This is OpenCV's 5-element `distCoeffs`.
+  A 4-element array means $k_3 = 0$, which is COLMAP's `OPENCV` model. The order is verified
+  against OpenCV's implementation: `tests/unit/test_distortion.py` sets each coefficient alone
+  and compares with `cv2.projectPoints`.
+* Undistortion uses Newton's method with the analytic 2×2 Jacobian and returns a
+  convergence mask. Strong barrel distortion is not monotonic at large $r$.
 
 ## 5. Image coordinates
 
@@ -102,9 +118,43 @@ $r$ is the *horizontal* radius, so the camera-to-target distance is $\sqrt{r^2+h
 
 ## 8. Rotations and quaternions
 
-Schema v1 stores rotation matrices only. If quaternions are introduced, the planned
-convention is Hamilton, ordered $(w, x, y, z)$ as in COLMAP's `images.txt`, describing
-$R_{cw}$. That order will be stated explicitly in the schema before use.
+Datasets (schema v1) store rotation matrices only. `mv3d.geometry.rotations` provides:
+
+* rotation vectors (axis-angle) $\boldsymbol\omega$: $R = \operatorname{Exp}(\boldsymbol\omega)$
+  by Rodrigues' formula, identical to OpenCV's `Rodrigues`; $\operatorname{Log}$ returns an angle
+  in $[0, \pi]$ and stays accurate near 0 and near $\pi$;
+* **quaternions: Hamilton, scalar-first $(w, x, y, z)$**, as in COLMAP's `images.txt` and Eigen's
+  constructor. The canonical sign has $w \ge 0$. SciPy uses scalar-last $(x, y, z, w)$, so convert
+  explicitly;
+* rotation error $\angle(R_1, R_2) = \lVert \operatorname{Log}(R_1^\top R_2) \rVert$, in degrees in
+  reports. This is computed from the logarithm rather than `arccos`, which loses about half its
+  digits near 0.
+
+## 8b. Pose perturbation (Jacobians and optimisers)
+
+A 6-vector $\boldsymbol\delta = (\delta\boldsymbol\theta, \delta\mathbf t)$, **rotation first**,
+updates a world-to-camera pose on the left, in the camera frame:
+
+$$
+R' = \operatorname{Exp}(\delta\boldsymbol\theta)\,R,\qquad
+\mathbf t' = \operatorname{Exp}(\delta\boldsymbol\theta)\,\mathbf t + \delta\mathbf t
+\quad\Rightarrow\quad
+\frac{\partial \mathbf X_c}{\partial \delta\boldsymbol\theta} = -[\mathbf X_c]_\times,\
+\frac{\partial \mathbf X_c}{\partial \delta\mathbf t} = I
+$$
+
+The implementation is `mv3d.geometry.transforms.pose_retract`. Projection Jacobians have shape
+`(N, 2, k)`: point `k=3`, pose `k=6`, intrinsics $(f_x,f_y,c_x,c_y)$ `k=4`, distortion `k=5`.
+
+## 8c. Two-view geometry
+
+* Relative pose of camera 1 in camera 2: $\mathbf X_{c2} = R_{21}\mathbf X_{c1} + \mathbf t_{21}$,
+  with $R_{21} = R_{2w}R_{1w}^\top$ and $\mathbf t_{21} = \mathbf t_{2w} - R_{21}\mathbf t_{1w}$.
+* Epipolar constraint: $\tilde{\mathbf x}_2^\top E\,\tilde{\mathbf x}_1 = 0$ (normalised),
+  $\tilde{\mathbf u}_2^\top F\,\tilde{\mathbf u}_1 = 0$ (pixels), with $E = [\mathbf t_{21}]_\times R_{21}$
+  and $F = K_2^{-\top} E K_1^{-1}$.
+* Translation recovered from $E$ has unit norm, because scale is unobservable from two views.
+  Errors are reported as the angle between translation directions.
 
 ## 9. Visibility is geometric, not physical
 

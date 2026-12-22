@@ -107,3 +107,18 @@ def test_camera_from_dict_rejects_inconsistent_centre():
     d["C_w"] = [1.0, 2.0, 3.0]
     with pytest.raises(ValueError):
         Camera.from_dict(d)
+
+
+def test_multi_ring_trajectory(make_cfg):
+    cfg = make_cfg("dataset.trajectory.type=multi_ring", "dataset.trajectory.rings=[[4, 0.5, 0.0], [6, 2.5, 30.0]]")
+    cams = build_cameras(cfg["dataset"])
+    assert [c.camera_id for c in cams] == list(range(10))
+    heights = np.array([c.center_w[2] for c in cams])
+    np.testing.assert_allclose(heights, [0.5] * 4 + [2.5] * 6, atol=1e-12)
+    np.testing.assert_allclose(np.hypot(*np.stack([c.center_w[:2] for c in cams]).T), 4.0, atol=1e-12)
+    np.testing.assert_allclose(cams[4].center_w[:2], 4.0 * np.array([np.cos(np.radians(30)), np.sin(np.radians(30))]),
+                               atol=1e-12)
+    for cam in cams:
+        np.testing.assert_allclose(cam.R_cw.T @ cam.R_cw, np.eye(3), atol=1e-12)
+    with pytest.raises(ValueError):
+        build_cameras(make_cfg("dataset.trajectory.type=multi_ring", "dataset.trajectory.rings=[]")["dataset"])

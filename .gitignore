@@ -29,3 +29,9 @@ outputs/**
 .idea/
 .DS_Store
 Thumbs.db
+
+# Phase 6: third-party code and weights fetched by scripts/fetch_neural_assets.py (not redistributed)
+third_party/
+
+# Phase 6.5: demo bundle (~24 MiB) is built by scripts/build_demo_bundle.py; distribution pending (release asset)
+demo/bundle/

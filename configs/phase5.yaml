@@ -1,0 +1,48 @@
+# Phase 5: PatchMatch multi-view stereo with per-pixel slanted planes, against the Phase 4
+# plane sweep on the same rendered scenes (same seeds: paired comparison), and a texture
+# study that separates method limits from test-bed limits.
+# Trial k: seed = trial_seed_base + k (textures, sensor noise, SfM RANSAC, PatchMatch init).
+_base_: phase4.yaml
+
+phase5:
+  output_dir: outputs/experiments/phase5
+  figures_dir: outputs/figures/phase5
+  trial_seed_base: 4000              # = Phase 4: identical scenes
+  trials: 2                          # scenes 4000, 4001 (paired with Phase 4); ~40 min per scene
+
+  sweep_variant: fronto_ground_best2of4   # Phase 4 plane sweep used as the baseline and for init
+  patchmatch:                        # defaults of every PatchMatch method below (overridable per method)
+    iterations: 12
+    window: 19                       # 7 x 7 samples spanning 19 x 19 px (development runs: extent
+    stride: 3                        # matters more than sample count; see docs/phase5_report.md)
+    k: 2
+    sources: 4
+    far: 5
+    max_normal_deg: 80.0
+    min_std: 2.0
+    min_zncc: 0.5
+    bilateral: false
+    sigma_color: 12.0
+
+  depth_maps:
+    ref_views: [0, 5, 16, 21]        # as Phase 4
+    trace_iterations: [0, 1, 2, 3, 4, 6, 8, 10, 12]
+    methods:                         # sweep = Phase 4 baseline; others override patchmatch defaults
+      sweep: {}
+      pm: {}                                       # random initial planes, 12 iterations
+      pm_bilateral: {bilateral: true}
+      pm_init_sweep: {init: sweep, iterations: 4}  # started from the sweep; peak of the trace below
+      pm_init_sweep_12: {init: sweep}              # same, 12 iterations: documents the later decline
+    textureless_std: 4.0             # 7x7 std below this = "textureless" (Phase 4 definition)
+
+  fusion:                            # all views, Phase 4 fusion settings (phase4.mvs.fusion)
+    runs:                            # [method, poses]; sweep with SfM poses is in the Phase 4 report
+      - [sweep, ground_truth]
+      - [pm_init_sweep, ground_truth]
+      - [pm_init_sweep, sfm]
+    min_consistent: [1, 2, 3]
+
+  texture:                           # extra fine-grained texture (grey levels), see procedural_texture
+    fine_noise_dn: [0.0, 4.0, 8.0]
+    ref_views: [0, 16]
+    methods: [sweep, pm_init_sweep]

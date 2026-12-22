@@ -32,7 +32,7 @@ against exact ground truth, and to run controlled noise, outlier and dropout swe
 | Source | images captured by the author: a printed checkerboard at several poses, with fixed focus and fixed zoom |
 | Ground truth | board geometry only: number of inner corners and square size, measured with a calliper in mm. No pose ground truth. |
 | Expected outputs | $K$, distortion coefficients, per-image board poses |
-| Conventions | OpenCV calibration API and frame (X right, Y down, Z forward, the same as ours). Distortion coefficient order $(k_1, k_2, p_1, p_2, k_3)$ is **[pending]**: the official OpenCV doc pages returned HTTP 403 to the automated fetch, so verify before Phase 1 code depends on it. |
+| Conventions | OpenCV calibration API and frame (X right, Y down, Z forward, the same as ours). Distortion coefficient order $(k_1, k_2, p_1, p_2, k_3)$ is **verified against OpenCV's implementation** (Phase 1 tests compare each coefficient against `cv2.projectPoints`, OpenCV 5.1.0). The documentation page itself is still unread: it returned HTTP 403 to automated fetching. |
 | Metrics | reprojection RMSE (px), parameter standard deviations from `calibrateCameraExtended`, stability across subsets of images (leave-k-out), focal length cross-checked against EXIF |
 | Capture protocol (planned) | 20 to 40 images, board tilted up to about 45°, board covering image corners and edges, no motion blur, record the device model and any lens or stabilisation settings. Disable HDR and "AI" processing if possible. |
 | License / privacy | own data. Strip EXIF GPS before publishing any image. |

@@ -1,1 +1,1 @@
-"""features: reserved for a future phase (see mv3d.ROADMAP). Intentionally empty."""
+"""Keypoint detection and description. Phase 3: :mod:`mv3d.features.detection` (OpenCV SIFT / ORB)."""

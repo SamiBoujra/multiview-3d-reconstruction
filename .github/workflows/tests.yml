@@ -36,5 +36,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build CPU image and run tests inside it
         run: |
-          docker build -t mv3d-phase0 .
-          docker run --rm mv3d-phase0
+          docker build -t mv3d .
+          docker run --rm mv3d

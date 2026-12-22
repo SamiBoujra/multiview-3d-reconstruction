@@ -1,0 +1,19 @@
+# Desktop application (Phase 6.5): exact versions used to develop and test mv3d.app on
+# Windows 11 / Python 3.11.9. Optional: the core package, its tests and the CPU CI do not need them.
+#   pip install -r requirements/gui-py311.txt
+# Live mode additionally needs requirements/neural-py311.txt (PyTorch, MLflow) and the assets of
+# scripts/fetch_neural_assets.py; demo mode needs neither.
+#
+# Licences: PySide6 / shiboken6 LGPL-3.0 (dynamically linked, unmodified, installed from PyPI);
+# pyvista, pyvistaqt, QtPy MIT; VTK BSD-3-Clause; pooch BSD-3-Clause; scooby MIT.
+PySide6==6.12.1
+PySide6_Addons==6.12.1
+PySide6_Essentials==6.12.1
+shiboken6==6.12.1
+pyvista==0.49.3
+pyvistaqt==0.14.2
+vtk==9.7.3
+QtPy==2.4.3
+pooch==1.9.0
+scooby==0.12.1
+pillow==13.0.0
