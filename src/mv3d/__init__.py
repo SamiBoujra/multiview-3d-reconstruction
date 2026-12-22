@@ -31,5 +31,6 @@ ROADMAP = {
     "stereo": "Phase 4 - rectification, cost volumes, semi-global matching; Phase 6 rectified-depth reprojection",
     "mvs": "Phase 4 - plane-sweep depth maps (scene-aligned plane families), fusion; Phase 5 - PatchMatch",
     "neural": "Phase 6 - optional (PyTorch): learned features/matching wrappers, RAFT-Stereo adapter, small stereo net, training",
+    "app": "Phase 6.5 - desktop application (PySide6, optional): demo mode on a cached result bundle, live mode on the code above",
     "selection": "future phase - adaptive camera-view selection",
 }

@@ -112,7 +112,7 @@ def stereo_depth(method, pred, pr, L, R, vl, d_lo, d_hi):
     return pr.disparity_to_depth(d), t
 
 
-def run(cfg, p6, methods, rows, examples, quick):
+def run(cfg, p6, methods, rows, examples, quick, trials=None):
     rc = p6["reconstruction"]
     p4 = cfg["phase4"]
     fz = p4["mvs"]["fusion"]
@@ -122,7 +122,9 @@ def run(cfg, p6, methods, rows, examples, quick):
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     preds = {m: load_model(m, models, dev) for m in methods if m not in CLASSICAL}
-    for k in range(1 if quick else int(rc["trials"])):
+    if trials is None:
+        trials = range(1 if quick else int(rc["trials"]))
+    for k in trials:
         seed = int(rc["trial_seed_base"]) + k
         c, cams, scene = prepare(cfg, p4, seed)
         images = [v.image for v in scene.views]
@@ -224,6 +226,9 @@ def main(argv=None) -> int:
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--methods", nargs="+", default=None)
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--trials", nargs="+", type=int, default=None,
+                    help="trial indices to run (default: all configured trials); the example clouds are saved "
+                         "for the first trial run")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     p6 = cfg["phase6"]
@@ -233,7 +238,7 @@ def main(argv=None) -> int:
     rows: list[dict] = []
     examples: dict = {}
     t = time.perf_counter()
-    run(cfg, p6, methods, rows, examples, args.quick)
+    run(cfg, p6, methods, rows, examples, args.quick, args.trials)
     with open(out / "results.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=FIELDS)
         w.writeheader()
