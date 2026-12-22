@@ -8,7 +8,7 @@ training histories with their MLflow parameters. Demo mode needs no GPU, no chec
 Everything in it is an output of this project, computed on synthetic scenes generated from recorded
 seeds. It contains **no** Middlebury images, no third-party weights and no MLflow database.
 
-Build it (needs the experiment outputs under `outputs/` and the synthetic stereo dataset):
+Download the lite bundle from the [`demo-bundle-v1` release](https://github.com/SamiBoujra/multiview-3d-reconstruction/releases/download/demo-bundle-v1/mv3d-demo-bundle-lite.zip) and unzip it into `demo/` (this creates `demo/bundle/`), or build it. Building needs the experiment outputs under `outputs/` and the synthetic stereo dataset:
 
 ```bash
 python scripts/build_demo_bundle.py --profile lite --gpu    # ~24 MiB, ~2 min (the --gpu part recomputes

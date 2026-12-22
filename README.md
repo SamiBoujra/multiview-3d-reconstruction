@@ -140,7 +140,12 @@ py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install --no-deps -e .
 ```
 
-**CPU demo (no GPU, no checkpoints, no dataset).** The app reads the demo bundle in `demo/bundle/`. The bundle is about 24 MiB and is not stored in Git: build it with `scripts/build_demo_bundle.py` (see [`demo/README.md`](demo/README.md)); a download link will be added.
+**CPU demo (no GPU, no checkpoints, no dataset).** The app reads the demo bundle in `demo/bundle/`. The bundle (about 24 MiB) is not stored in Git. Download it from the [release](https://github.com/SamiBoujra/multiview-3d-reconstruction/releases/tag/demo-bundle-v1), or build it with `scripts/build_demo_bundle.py` (see [`demo/README.md`](demo/README.md)).
+
+```powershell
+Invoke-WebRequest https://github.com/SamiBoujra/multiview-3d-reconstruction/releases/download/demo-bundle-v1/mv3d-demo-bundle-lite.zip -OutFile bundle.zip
+Expand-Archive bundle.zip -DestinationPath demo     # creates demo/bundle/
+```
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements\gui-py311.txt      # PySide6, PyVista, VTK
@@ -212,4 +217,4 @@ data/ outputs/ third_party/  generated, downloaded or fetched; git-ignored
 - **SuperPoint**: DeTone, Malisiewicz, Rabinovich, 2018. The weights are for **non-commercial research use only** (Magic Leap) and are not included.
 - **Middlebury 2014**: Scharstein et al., GCPR 2014. Used with the requested citation; the images are not redistributed.
 - **Libraries**: OpenCV (Apache-2.0), NumPy, SciPy, Matplotlib, PyTorch (BSD-style), MLflow (Apache-2.0), PySide6 / Qt for Python (LGPL-3.0, used as an unmodified, dynamically linked dependency), PyVista and pyvistaqt (MIT), VTK (BSD-3-Clause).
-- **This repository's own code**: there is no licence file yet; see the recommendation in [`docs/phase6_5_report.md`](docs/phase6_5_report.md), section 9.
+- **This repository's own code**: [MIT](LICENSE). The licence does not cover the third-party code and weights above, which are fetched separately under their own terms.
