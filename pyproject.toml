@@ -32,6 +32,9 @@ gui = ["PySide6>=6.6"]
 # PyTorch: install the CUDA build explicitly from the PyTorch index when needed
 # (RTX 50xx / sm_120 requires a CUDA 12.8+ build). This extra only pins the CPU/PyPI build.
 torch = ["torch>=2.7"]
+# Phase 6 (learned features / stereo / training); exact versions: requirements/neural-py311.txt.
+# LightGlue and RAFT-Stereo are fetched at pinned commits by scripts/fetch_neural_assets.py.
+neural = ["torch>=2.7", "torchvision", "kornia>=0.7", "opt_einsum", "mlflow>=2.10"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

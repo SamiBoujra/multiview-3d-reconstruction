@@ -1,0 +1,76 @@
+# Phase 6: learned features (SuperPoint / LightGlue), learned stereo (RAFT-Stereo: pretrained,
+# fine-tuned on our synthetic pairs), a small stereo network trained from scratch, robustness,
+# timing, and dense reconstruction from learned depth maps (Phase 4/5 fusion engine).
+# Model and training settings: configs/neural_stereo.yaml, configs/training.yaml.
+_base_: phase5.yaml
+
+phase6:
+  output_dir: outputs/experiments/phase6
+  figures_dir: outputs/figures/phase6
+
+  dataset:                           # mv3d.datasets.stereo_synthetic; scripts/prepare_neural_dataset.py
+    root: data/neural_stereo
+    name: stereo_v1
+    width: 640
+    height: 480
+    rigs_per_scene: 3                # different viewpoints per scene (no near-duplicate images)
+    splits:                          # scene seeds: seed_base + i, i < scenes; disjoint ranges
+      train:         {family: base,     seed_base: 600000, scenes: 200}
+      val:           {family: base,     seed_base: 700000, scenes: 20}
+      test:          {family: base,     seed_base: 800000, scenes: 40}
+      test_geometry: {family: geometry, seed_base: 810000, scenes: 20}
+      test_texture:  {family: texture,  seed_base: 820000, scenes: 20}
+    smoke: {train: 6, val: 2, test: 2, test_geometry: 1, test_texture: 1}
+
+  matching:                          # experiments/phase6_matching.py, on the Phase 3 scenes
+    trial_seed_base: 3000            # = Phase 3 trials 0..2 (same images, pairs and ground truth)
+    trials: 3
+    correct_threshold_px: 2.0
+    max_keypoints: 4000              # same budget as the Phase 3 SIFT pipeline
+    separations: [1, 2, 3, 4]        # 22.5, 45, 67.5, 90 deg on a ring
+    cross_ring: true
+    methods:                         # extractor / matcher
+      sift:                     {extractor: sift,       matcher: ratio}      # Phase 3 baseline
+      orb:                      {extractor: orb,        matcher: ratio}
+      sift_lightglue:           {extractor: sift_lg,    matcher: lightglue}  # raw OpenCV positions
+      sift_lightglue_corrected: {extractor: sift_lg_c,  matcher: lightglue}  # minus 0.25 px (Phase 3)
+      superpoint_lightglue:     {extractor: superpoint, matcher: lightglue}
+    sfm_methods: [sift, superpoint_lightglue, sift_lightglue, sift_lightglue_corrected]
+
+  stereo:                            # experiments/phase6_stereo.py; models: configs/neural_stereo.yaml
+    dataset: data/neural_stereo/stereo_v1
+    splits: [val, test, test_geometry, test_texture]
+    learned: [raft_sceneflow, raft_middlebury, raft_ft_frozen_encoder, raft_ft_full, tiny_scratch]
+    patchmatch_pairs: 24             # first 24 pairs of the test split (PatchMatch is ~40 s / pair)
+    discontinuity_px: 3              # band around depth jumps (relative jump > 5 %)
+    slant_deg: 60                    # 'slanted' region: angle between viewing ray and normal > 60 deg
+    workers: 6                       # processes for the CPU methods
+    middlebury: data/external/middlebury/MiddEval3/trainingQ
+    middlebury_learned: [raft_sceneflow, raft_ft_frozen_encoder, raft_ft_full, tiny_scratch]
+    robustness:
+      split: test
+      pairs: 12                      # first 12 pairs (4 scenes x 3 rigs)
+      methods: [sgm_census, opencv_sgbm, raft_sceneflow, raft_ft_full, tiny_scratch]
+      degradations:
+        noise:          [0, 2, 5, 10, 20]          # grey levels (std), both images
+        motion_blur:    [0, 3, 7, 11, 15]          # px, horizontal
+        defocus:        [0, 1, 2, 3, 4]            # px, disk radius
+        exposure:       [1.0, 0.8, 0.6, 0.4, 0.25] # right / left gain
+        jpeg:           [100, 90, 70, 50, 30, 10]  # quality (100 = none)
+        vertical_shift: [0, 0.5, 1, 2, 3]          # px, right image (rectification error)
+        yaw_error:      [0, 0.05, 0.1, 0.2, 0.5]   # deg, right camera (calibration error)
+      baselines_m: [0.05, 0.1, 0.2, 0.3, 0.4]      # re-rendered pairs (rig 0 of the first 4 scenes)
+    timing:
+      pair: test/s800000_r0.npz
+      gpu_repeats: 20
+      cpu_repeats: 3
+      warmup: 3
+
+  reconstruction:                    # experiments/phase6_reconstruction.py
+    trial_seed_base: 4000            # the Phase 4/5 scenes (paired with Phase 5 PatchMatch fusion)
+    trials: 2
+    methods: [sgm_census, opencv_sgbm, raft_sceneflow, raft_ft_full]
+    poses: [ground_truth, sfm]       # sfm: Phase 3 SIFT pipeline, fused in the SfM frame, mapped by Sim(3)
+    partner_candidates: 8            # stereo partner: smallest-angle source (select_sources) seen on +x
+    range_margin_px: 16              # disparity range from the sparse SfM points, +- margin
+    min_consistent: [1, 2, 3]        # fusion settings otherwise phase4.mvs.fusion (as Phase 5)

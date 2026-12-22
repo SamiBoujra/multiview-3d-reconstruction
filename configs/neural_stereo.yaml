@@ -1,0 +1,23 @@
+# Phase 6 stereo models (experiments/phase6_stereo.py, phase6_reconstruction.py). Standalone file.
+# RAFT-Stereo checkpoints: released ones by name (third_party/raft_models), ours by path.
+inference:
+  iters: 32                        # authors' valid_iters (train_stereo.py / evaluate_stereo.py default)
+  mixed_precision: true
+  divis_by: 32                     # authors' evaluate_stereo.py padding
+models:
+  raft_sceneflow:         {type: raft_stereo, checkpoint: sceneflow}   # authors' synthetic pretraining
+  raft_middlebury:        {type: raft_stereo, checkpoint: middlebury}  # fine-tuned by the authors on Middlebury 2014
+  raft_ft_frozen_encoder: {type: raft_stereo, checkpoint: outputs/training/raft_ft_frozen_encoder/best.pth}
+  raft_ft_full:           {type: raft_stereo, checkpoint: outputs/training/raft_ft_full/best.pth}
+  tiny_scratch:           {type: tiny,        checkpoint: outputs/training/tiny_scratch/best.pth}
+classical:                         # Phase 4 implementations and settings (configs/phase4.yaml)
+  disparity_range: [0, 192]        # fixed search range for the synthetic pairs (not from ground truth)
+  lr_check_px: 1.0
+  methods: [bm_zncc, sgm_census, sgm_zncc, opencv_sgbm]
+  patchmatch:                      # Phase 5 PatchMatch with one source (the right camera): k = 1
+    iterations: 12
+    window: 19
+    stride: 3
+    min_std: 2.0
+    min_zncc: 0.5
+    max_normal_deg: 80.0

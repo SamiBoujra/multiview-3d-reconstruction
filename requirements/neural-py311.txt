@@ -1,0 +1,12 @@
+# Phase 6 optional neural dependencies (exact versions used; Windows, Python 3.11.9, RTX 5070 / CUDA 13.0 build).
+# Install on top of lock-py311.txt; the classical pipeline does not need any of these.
+#   pip install -r requirements/neural-py311.txt --extra-index-url https://download.pytorch.org/whl/cu130
+#   python scripts/fetch_neural_assets.py          # RAFT-Stereo + LightGlue code (pinned) and RAFT weights
+# LightGlue is installed by that script with --no-deps (it would otherwise pull opencv-python over
+# the pinned opencv-python-headless).
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+kornia==0.9.2
+kornia_rs==0.2.0
+opt_einsum==3.4.0
+mlflow==3.18.2

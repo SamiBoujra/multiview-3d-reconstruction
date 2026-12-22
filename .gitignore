@@ -29,3 +29,6 @@ outputs/**
 .idea/
 .DS_Store
 Thumbs.db
+
+# Phase 6: third-party code and weights fetched by scripts/fetch_neural_assets.py (not redistributed)
+third_party/

@@ -36,7 +36,7 @@ class Features:
 
     @property
     def norm(self) -> int:
-        return cv2.NORM_L2 if self.method == "sift" else cv2.NORM_HAMMING
+        return cv2.NORM_HAMMING if self.method == "orb" else cv2.NORM_L2  # binary only for ORB
 
 
 def detect(image: np.ndarray, method: str = "sift", max_features: int = 4000, correct_offset: bool = True,
